@@ -677,4 +677,4 @@ void createTexturesFromAssets() {
     tLocoTrim      = loadTextureFile("textures/loco_trim.png");
     tCarriagePaint = loadTextureFile("textures/carriage_paint.png");
     tSteelRail     = loadTextureFile("textures/steel_rail.png");
-}
+} 
