@@ -59,6 +59,7 @@ ProjectionMode currMode = PERSPECTIVE;
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 bool headlightOn = true;
+bool showGroupInfo = false;
 
 void updateCameraFront() {
     glm::vec3 f;
@@ -103,6 +104,18 @@ void processInput(GLFWwindow* window) {
 
     if (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS) currMode = PERSPECTIVE;
     if (glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS) currMode = ORTHOGRAPHIC;
+
+    // toggle headlight (H) dengan edge detection supaya tidak berkedip
+    static bool hPrev = false;
+    bool hNow = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
+    if (hNow && !hPrev) headlightOn = !headlightOn;
+    hPrev = hNow;
+
+    // toggle tampilan Nama & NIM kelompok (F)
+    static bool fPrev = false;
+    bool fNow = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+    if (fNow && !fPrev) showGroupInfo = !showGroupInfo;
+    fPrev = fNow;
 
     float speed = 7.5f * deltaTime;
     glm::vec3 right = glm::normalize(glm::cross(cameraFront, cameraUp));
@@ -760,7 +773,8 @@ void drawLoco(const glm::mat4& b0) {
     drawPart(gCyl, part(base, glm::vec3(0.5f, 0.66f, 0), glm::vec3(0.07f, 0.22f, 0.07f)),
              tLocoMetal, glm::vec3(0.70f), glm::vec2(1, 1), false, glm::vec3(0.85f), 64.0f);
     drawPart(gCube, part(base, glm::vec3(0.68f, 0.38f, 0), glm::vec3(0.06f, 0.1f, 0.1f)),
-             tWhite, glm::vec3(1.0f, 0.95f, 0.6f), glm::vec2(1.0f), true);
+             tWhite, headlightOn ? glm::vec3(1.0f, 0.95f, 0.6f) : glm::vec3(0.25f, 0.25f, 0.25f),
+             glm::vec2(1.0f), true);
     for (int k = -1; k <= 1; k += 2) {
         drawWheel(base, -0.5f, 0.24f * k);
         drawWheel(base, -0.15f, 0.24f * k);
@@ -826,6 +840,200 @@ void drawSmoke() {
 }
 
 // ---------------------------------------------------------------------
+// HUD Teks Kelompok 7 (muncul di pojok kiri atas saat tombol F ditekan)
+// ---------------------------------------------------------------------
+struct GroupHud {
+    GLuint prog = 0, vao = 0, vbo = 0, tex = 0;
+    int texW = 348, texH = 92;
+
+    static void getGlyph5x7(char c, unsigned char out[7]) {
+        auto set = [&](unsigned char r0, unsigned char r1, unsigned char r2,
+                       unsigned char r3, unsigned char r4, unsigned char r5, unsigned char r6) {
+            out[0]=r0; out[1]=r1; out[2]=r2; out[3]=r3; out[4]=r4; out[5]=r5; out[6]=r6;
+        };
+        switch (c) {
+            case '0': set(0x0E,0x11,0x13,0x15,0x19,0x11,0x0E); break;
+            case '1': set(0x04,0x0C,0x04,0x04,0x04,0x04,0x0E); break;
+            case '2': set(0x0E,0x11,0x01,0x02,0x04,0x08,0x1F); break;
+            case '3': set(0x1F,0x02,0x04,0x02,0x01,0x11,0x0E); break;
+            case '4': set(0x02,0x06,0x0A,0x12,0x1F,0x02,0x02); break;
+            case '5': set(0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E); break;
+            case '6': set(0x06,0x08,0x10,0x1E,0x11,0x11,0x0E); break;
+            case '7': set(0x1F,0x01,0x02,0x04,0x08,0x08,0x08); break;
+            case '8': set(0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E); break;
+            case '9': set(0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C); break;
+            case '.': set(0x00,0x00,0x00,0x00,0x00,0x0C,0x0C); break;
+            case 'A': set(0x0E,0x11,0x11,0x1F,0x11,0x11,0x11); break;
+            case 'K': set(0x11,0x12,0x14,0x18,0x14,0x12,0x11); break;
+            case 'L': set(0x10,0x10,0x10,0x10,0x10,0x10,0x1F); break;
+            case 'R': set(0x1E,0x11,0x11,0x1E,0x14,0x12,0x11); break;
+            case 'S': set(0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E); break;
+            case 'a': set(0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F); break;
+            case 'd': set(0x01,0x01,0x0D,0x13,0x11,0x11,0x0F); break;
+            case 'e': set(0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E); break;
+            case 'f': set(0x06,0x09,0x08,0x1C,0x08,0x08,0x08); break;
+            case 'i': set(0x04,0x00,0x0C,0x04,0x04,0x04,0x0E); break;
+            case 'k': set(0x10,0x10,0x12,0x14,0x18,0x14,0x12); break;
+            case 'l': set(0x0C,0x04,0x04,0x04,0x04,0x04,0x0E); break;
+            case 'm': set(0x00,0x00,0x1A,0x15,0x15,0x11,0x11); break;
+            case 'n': set(0x00,0x00,0x16,0x19,0x11,0x11,0x11); break;
+            case 'o': set(0x00,0x00,0x0E,0x11,0x11,0x11,0x0E); break;
+            case 'p': set(0x00,0x00,0x1E,0x11,0x1E,0x10,0x10); break;
+            case 'r': set(0x00,0x00,0x16,0x19,0x10,0x10,0x10); break;
+            case 's': set(0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E); break;
+            case 't': set(0x08,0x08,0x1C,0x08,0x08,0x09,0x06); break;
+            case 'u': set(0x00,0x00,0x11,0x11,0x11,0x13,0x0D); break;
+            case 'v': set(0x00,0x00,0x11,0x11,0x11,0x0A,0x04); break;
+            case 'y': set(0x00,0x00,0x11,0x11,0x0F,0x01,0x0E); break;
+            default:  set(0x00,0x00,0x00,0x00,0x00,0x00,0x00); break;
+        }
+    }
+
+    void init() {
+        const char* hudVS = R"(
+            #version 330 core
+            layout (location = 0) in vec2 aPos;
+            layout (location = 1) in vec2 aTex;
+            out vec2 vTex;
+            uniform vec4 rectNDC;
+            void main() {
+                vec2 p = rectNDC.xy + aPos * rectNDC.zw;
+                gl_Position = vec4(p, 0.0, 1.0);
+                vTex = vec2(aTex.x, 1.0 - aTex.y);
+            }
+        )";
+        const char* hudFS = R"(
+            #version 330 core
+            in vec2 vTex;
+            out vec4 FragColor;
+            uniform sampler2D hudTex;
+            void main() {
+                FragColor = texture(hudTex, vTex);
+            }
+        )";
+        unsigned int vs = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(vs, 1, &hudVS, NULL);
+        glCompileShader(vs);
+        unsigned int fs = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fs, 1, &hudFS, NULL);
+        glCompileShader(fs);
+        prog = glCreateProgram();
+        glAttachShader(prog, vs);
+        glAttachShader(prog, fs);
+        glLinkProgram(prog);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+
+        float quad[] = {
+            0.0f, 0.0f,  0.0f, 0.0f,
+            1.0f, 0.0f,  1.0f, 0.0f,
+            1.0f, 1.0f,  1.0f, 1.0f,
+            0.0f, 0.0f,  0.0f, 0.0f,
+            1.0f, 1.0f,  1.0f, 1.0f,
+            0.0f, 1.0f,  0.0f, 1.0f
+        };
+        glGenVertexArrays(1, &vao);
+        glGenBuffers(1, &vbo);
+        glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+        glBindVertexArray(0);
+
+        std::vector<unsigned char> buf(texW * texH * 4, 0);
+        for (int y = 0; y < texH; y++) {
+            for (int x = 0; x < texW; x++) {
+                int idx = (y * texW + x) * 4;
+                bool border = (x == 0 || y == 0 || x == texW - 1 || y == texH - 1);
+                buf[idx + 0] = border ? 120 : 12;
+                buf[idx + 1] = border ? 155 : 18;
+                buf[idx + 2] = border ? 210 : 30;
+                buf[idx + 3] = border ? 235 : 210;
+            }
+        }
+
+        const char* lines[4] = {
+            "Kelompok 7",
+            "1. Reynard Liu 412025022",
+            "2. Aaron 412025021",
+            "3. Kevin Stefanus 412025010"
+        };
+        const int scale = 2;
+        for (int li = 0; li < 4; li++) {
+            int ox = 12;
+            int oy = 12 + li * 18;
+            unsigned char r = (li == 0) ? 255 : 240;
+            unsigned char g = (li == 0) ? 215 : 244;
+            unsigned char b = (li == 0) ? 110 : 255;
+            for (int ci = 0; lines[li][ci] != '\0'; ci++) {
+                unsigned char rows[7];
+                getGlyph5x7(lines[li][ci], rows);
+                for (int ry = 0; ry < 7; ry++) {
+                    for (int rx = 0; rx < 5; rx++) {
+                        if (rows[ry] & (1 << (4 - rx))) {
+                            for (int sy = 0; sy < scale; sy++) {
+                                for (int sx = 0; sx < scale; sx++) {
+                                    int px = ox + ci * 12 + rx * scale + sx;
+                                    int py = oy + ry * scale + sy;
+                                    if (px >= 0 && px < texW && py >= 0 && py < texH) {
+                                        int idx = (py * texW + px) * 4;
+                                        buf[idx + 0] = r;
+                                        buf[idx + 1] = g;
+                                        buf[idx + 2] = b;
+                                        buf[idx + 3] = 255;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texW, texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf.data());
+    }
+
+    void draw(int scrW, int scrH) const {
+        float xNDC = -1.0f + 2.0f * (12.0f / (float)scrW);
+        float wNDC = 2.0f * ((float)texW / (float)scrW);
+        float hNDC = 2.0f * ((float)texH / (float)scrH);
+        float yNDC = 1.0f - 2.0f * (12.0f / (float)scrH) - hNDC;
+
+        glDisable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+        glUseProgram(prog);
+        glUniform4f(glGetUniformLocation(prog, "rectNDC"), xNDC, yNDC, wNDC, hNDC);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glUniform1i(glGetUniformLocation(prog, "hudTex"), 0);
+        glBindVertexArray(vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+    }
+
+    void cleanup() {
+        glDeleteVertexArrays(1, &vao);
+        glDeleteBuffers(1, &vbo);
+        glDeleteTextures(1, &tex);
+        glDeleteProgram(prog);
+    }
+};
+
+// ---------------------------------------------------------------------
 int main() {
     std::cout << "=====================================================\n";
     std::cout << "        STASIUN KERETA MINIATUR (ASET .OBJ)          \n";
@@ -836,6 +1044,7 @@ int main() {
     std::cout << "[Scroll]      : Zoom                                 \n";
     std::cout << "[P] / [O]     : Perspective / Orthographic           \n";
     std::cout << "[H]           : Headlight ON / OFF                   \n";
+    std::cout << "[F]           : Tampilkan Nama & NIM Kelompok        \n";
     std::cout << "=====================================================\n\n";
 
     if (!glfwInit()) return -1;
@@ -923,6 +1132,9 @@ int main() {
 
     buildTrack();
 
+    GroupHud groupHud;
+    groupHud.init();
+
     // ---- parameter animasi kereta ----
     float trainDist = 0.0f;
     const float trainSpeed = 3.2f;
@@ -999,6 +1211,10 @@ int main() {
         }
         drawSmoke();
 
+        if (showGroupInfo) {
+            groupHud.draw(dw, dh);
+        }
+
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
@@ -1009,6 +1225,7 @@ int main() {
     gTrackObj.cleanup();
     gStationObj.cleanup();
     gTreeObj.cleanup();
+    groupHud.cleanup();
     glDeleteProgram(gProg);
 
     glfwTerminate();
